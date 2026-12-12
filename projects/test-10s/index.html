@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="./node_modules/gsap/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        margin: 0; width: 1080px; height: 1920px;
+        overflow: hidden; background: #0b1026;
+      }
+      #root { width: 100%; height: 100%; position: relative; font-family: sans-serif; }
+      .clip { position: absolute; }
+      #sky {
+        width: 1080px; height: 1920px; left: 0; top: 0;
+        background: linear-gradient(#16265c 0%, #274690 55%, #576ca8 100%);
+      }
+      #sun {
+        width: 300px; height: 300px; border-radius: 50%;
+        background: radial-gradient(circle, #ffe29a 0%, #ffd166 70%);
+        left: 390px; top: 180px;
+        box-shadow: 0 0 140px 40px rgba(255, 209, 102, 0.45);
+      }
+      .cloud {
+        width: 340px; height: 110px; border-radius: 60px;
+        background: rgba(255, 255, 255, 0.88);
+      }
+      #cloud1 { left: -360px; top: 560px; }
+      #cloud2 { left: 1080px; top: 760px; transform: scale(0.75); }
+      #title {
+        color: #ffffff; font-size: 92px; font-weight: 800; line-height: 1.12;
+        left: 70px; top: 980px; width: 940px; text-align: center;
+        text-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+      }
+      #subtitle {
+        color: #cfe3ff; font-size: 46px; font-weight: 600;
+        left: 70px; top: 1210px; width: 940px; text-align: center;
+      }
+      #bar-track {
+        width: 800px; height: 44px; border-radius: 22px;
+        background: rgba(255, 255, 255, 0.22); left: 140px; top: 1340px;
+      }
+      #bar {
+        width: 0px; height: 44px; border-radius: 22px;
+        background: #06d6a0; left: 140px; top: 1340px;
+      }
+      #hill-back {
+        width: 1400px; height: 520px; border-radius: 50%;
+        background: #1d3557; left: -320px; top: 1500px;
+      }
+      #hill-front {
+        width: 1400px; height: 520px; border-radius: 50%;
+        background: #14213d; left: 80px; top: 1620px;
+      }
+      #ball {
+        width: 170px; height: 170px; border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #ff8fab 0%, #ef476f 65%);
+        left: 40px; top: 1560px;
+        box-shadow: 0 24px 40px rgba(0, 0, 0, 0.4);
+      }
+      #ball-stripe {
+        width: 170px; height: 34px; background: rgba(255, 255, 255, 0.85);
+        left: 0; top: 68px; position: absolute;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="10"
+      data-width="1080"
+      data-height="1920"
+    >
+      <div id="sky" class="clip" data-start="0" data-duration="10" data-track-index="0"></div>
+      <div id="sun" class="clip" data-start="0" data-duration="10" data-track-index="0"></div>
+      <div id="cloud1" class="clip cloud" data-start="0" data-duration="10" data-track-index="0"></div>
+      <div id="cloud2" class="clip cloud" data-start="0" data-duration="10" data-track-index="0"></div>
+      <h1 id="title" class="clip" data-start="0" data-duration="10" data-track-index="0">GITHUB ACTIONS<br />RENDER TEST</h1>
+      <div id="subtitle" class="clip" data-start="0" data-duration="10" data-track-index="0">1080 x 1920 &middot; 30 fps &middot; 10 seconds</div>
+      <div id="bar-track" class="clip" data-start="0" data-duration="10" data-track-index="0"></div>
+      <div id="bar" class="clip" data-start="0" data-duration="10" data-track-index="0"></div>
+      <div id="hill-back" class="clip" data-start="0" data-duration="10" data-track-index="0"></div>
+      <div id="hill-front" class="clip" data-start="0" data-duration="10" data-track-index="0"></div>
+      <div id="ball" class="clip" data-start="0" data-duration="10" data-track-index="0">
+        <div id="ball-stripe"></div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#sun", { y: 260, scale: 0.55 }, { y: 0, scale: 1, duration: 4, ease: "power2.out" }, 0);
+      tl.to("#sun", { scale: 1.08, duration: 3, ease: "sine.inOut", yoyo: true, repeat: 1 }, 4);
+      tl.fromTo("#cloud1", { x: 0 }, { x: 1780, duration: 10, ease: "none" }, 0);
+      tl.fromTo("#cloud2", { x: 0 }, { x: -1780, duration: 10, ease: "none" }, 0);
+      tl.fromTo("#title", { y: 90, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, ease: "power3.out" }, 0.4);
+      tl.fromTo("#subtitle", { opacity: 0 }, { opacity: 1, duration: 1, ease: "power2.out" }, 1.2);
+      tl.fromTo("#bar", { width: 0 }, { width: 800, duration: 10, ease: "none" }, 0);
+      tl.fromTo("#ball", { x: 0, rotation: 0 }, { x: 840, rotation: 1080, duration: 10, ease: "none" }, 0);
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

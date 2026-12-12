@@ -1,0 +1,1 @@
+{"dependencies":{"gsap":"3.15.0"},"description":"10 second 1080x1920 HyperFrames render test for GitHub Actions","name":"test-10s","private":true,"scripts":{"render":"npx --yes hyperframes@0.10.10 render --output out/video.mp4 --fps 30 --workers 4 --no-browser-gpu"},"version":"1.0.0"}
