@@ -438,7 +438,7 @@ const Scene: React.FC = () => {
   const t = frame / 30;
   return (
     <AbsoluteFill style={{backgroundColor: "#f2c99a", overflow: "hidden"}}>
-      <Audio src={VO_AUDIO} />
+      <Audio src={VO_AUDIO} volume={1.18} />
       <SceneShell index={0} caption={<Caption step="LANGKAH 1" text="Tanah kosong, lahan ditandai." lf={Math.max(0, Math.min(SCENE, frame))} />}>
         {(lf) => <Scene1 lf={lf} />}
       </SceneShell>
