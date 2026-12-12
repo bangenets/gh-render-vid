@@ -1,0 +1,99 @@
+name: Render video
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Project folder to render"
+        required: true
+        default: "projects/test-10s"
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "render-queue.json"
+      - "projects/**"
+      - ".github/workflows/render-video.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: matrix
+        env:
+          MANUAL_PROJECT: ${{ inputs.project }}
+        run: node scripts/prepare-matrix.mjs
+
+  render:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install FFmpeg if missing
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -1
+          echo "Runner: $(nproc) CPU, $(free -g | awk '/^Mem:/ {print $2}') GB RAM"
+
+      - name: Cache HyperFrames browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/hyperframes
+          key: hyperframes-0.10.10-${{ runner.os }}
+
+      - name: Install project dependencies
+        working-directory: ${{ matrix.project }}
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Render
+        working-directory: ${{ matrix.project }}
+        env:
+          PRODUCER_PLAYER_READY_TIMEOUT_MS: "180000"
+        run: |
+          mkdir -p out
+          start=$(date +%s)
+          npm run render
+          echo "Render took $(( $(date +%s) - start )) seconds"
+          ls -lh out/
+          ffprobe -v error -select_streams v:0 \
+            -show_entries stream=width,height,r_frame_rate,nb_frames \
+            -show_entries format=duration,size \
+            -of default=noprint_wrappers=1 out/video.mp4 | tee out/ffprobe.txt
+
+      - name: Upload video artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ github.run_number }}-${{ strategy.job-index }}
+          path: |
+            ${{ matrix.project }}/out/video.mp4
+            ${{ matrix.project }}/out/ffprobe.txt
+          retention-days: 14
+          if-no-files-found: error
