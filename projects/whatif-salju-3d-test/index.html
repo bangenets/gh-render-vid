@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<script src="./node_modules/gsap/dist/gsap.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.min.js" } }
+</script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:1080px; height:1920px; overflow:hidden; background:#9db8d6; }
+  #root { width:1080px; height:1920px; position:relative; font-family:"DejaVu Sans", Arial, sans-serif; }
+  .clip { position:absolute; }
+  #stage { left:0; top:0; width:1080px; height:1920px; }
+  #stage canvas { display:block; }
+  #kicker {
+    left:0; top:64px; width:1080px; text-align:center; color:#eaf3ff;
+    font-size:34px; font-weight:700; letter-spacing:10px;
+    text-shadow:0 3px 14px rgba(20,40,80,.65);
+  }
+  #title {
+    left:40px; top:112px; width:1000px; text-align:center; color:#ffffff;
+    font-size:88px; font-weight:900; line-height:1.08; letter-spacing:1px;
+    text-shadow:0 6px 0 rgba(38,70,120,.35), 0 14px 34px rgba(15,35,70,.55);
+  }
+  #title .accent { color:#ffd166; }
+  #caption {
+    left:190px; top:1708px; width:700px; padding:26px 30px; text-align:center;
+    background:rgba(13,26,46,.82); border-radius:26px; color:#ffffff;
+    font-size:46px; font-weight:700; box-shadow:0 14px 34px rgba(10,25,50,.35);
+  }
+  #vignette {
+    left:0; top:0; width:1080px; height:1920px; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 55%, rgba(10,25,55,.38) 100%);
+  }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="6" data-width="1080" data-height="1920">
+  <div id="stage" class="clip" data-start="0" data-duration="6" data-track-index="0"></div>
+  <div id="vignette" class="clip" data-start="0" data-duration="6" data-track-index="1"></div>
+  <div id="kicker" class="clip" data-start="0" data-duration="6" data-track-index="2">SEANDAINYA &middot; EP. 01</div>
+  <h1 id="title" class="clip" data-start="0" data-duration="6" data-track-index="2">INDONESIA<br/>TIBA-TIBA <span class="accent">BERSALJU?</span></h1>
+  <div id="caption" class="clip" data-start="0" data-duration="6" data-track-index="2">Bayangin, besok pagi...</div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+
+window.__timelines = window.__timelines || {};
+
+// deterministic pseudo-random
+let seed = 1234567;
+const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+
+const stage = document.getElementById("stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(1080, 1920);
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa8c4e0);
+scene.fog = new THREE.Fog(0xc3d6ea, 26, 62);
+
+const camera = new THREE.PerspectiveCamera(40, 1080 / 1920, 0.1, 200);
+
+// ---------- lights: soft morning ----------
+scene.add(new THREE.HemisphereLight(0xdcecfb, 0x8fa3b8, 0.95));
+const sun = new THREE.DirectionalLight(0xffe7bd, 2.1);
+sun.position.set(9, 13, 7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
+sun.shadow.camera.top = 16; sun.shadow.camera.bottom = -6;
+sun.shadow.camera.far = 60;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xbdd5f2, 0.45);
+fill.position.set(-8, 6, 10);
+scene.add(fill);
+
+// ---------- helpers ----------
+const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.0, flatShading: true, ...opts });
+const smooth = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.0, ...opts });
+function mesh(geo, material, x = 0, y = 0, z = 0, parent = scene) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+const SNOW = mat(0xf4f8fc, { roughness: 0.95 });
+
+// sky gradient dome
+{
+  const c = document.createElement("canvas"); c.width = 4; c.height = 512;
+  const g = c.getContext("2d");
+  const grad = g.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, "#6f9ccb"); grad.addColorStop(0.45, "#aecbe8");
+  grad.addColorStop(0.75, "#e6edf4"); grad.addColorStop(1, "#f6ecd9");
+  g.fillStyle = grad; g.fillRect(0, 0, 4, 512);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(90, 24, 16),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false })
+  );
+  dome.position.y = 6;
+  scene.add(dome);
+  // sun disc + glow
+  const sunBall = new THREE.Mesh(new THREE.SphereGeometry(2.4, 20, 14),
+    new THREE.MeshBasicMaterial({ color: 0xfff0c4, fog: false }));
+  sunBall.position.set(17, 15.5, -42);
+  scene.add(sunBall);
+}
+
+// ---------- ground: snow field, road, sidewalks ----------
+{
+  const field = mesh(new THREE.PlaneGeometry(90, 90), SNOW, 0, -0.02, -18);
+  field.rotation.x = -Math.PI / 2; field.castShadow = false;
+
+  const road = mesh(new THREE.PlaneGeometry(7.4, 64), mat(0x5f7389, { roughness: 0.95 }), 0, 0.0, -20);
+  road.rotation.x = -Math.PI / 2; road.castShadow = false;
+
+  // snowy road edges / sidewalks
+  for (const sx of [-1, 1]) {
+    const walk = mesh(new THREE.BoxGeometry(2.6, 0.22, 64), SNOW, sx * 5.0, 0.11, -20);
+    walk.castShadow = false;
+  }
+  // lane markings peeking through snow
+  const markMat = mat(0xf2f5f8);
+  for (let i = 0; i < 11; i++) {
+    const z = 4.5 - i * 4.2;
+    if (Math.abs(z) < 1.6) continue;
+    const dash = mesh(new THREE.BoxGeometry(0.34, 0.03, 1.9), markMat, 0, 0.02, z);
+    dash.castShadow = false;
+  }
+  // snow drifts along the road
+  for (let i = 0; i < 26; i++) {
+    const sx = i % 2 ? 1 : -1;
+    const d = mesh(new THREE.SphereGeometry(0.5 + rnd() * 0.8, 10, 7), SNOW,
+      sx * (3.9 + rnd() * 1.4), 0.02, 5 - rnd() * 34);
+    d.scale.y = 0.38; d.castShadow = false;
+  }
+}
+
+// ---------- buildings ----------
+function building(x, z, w, h, d, color) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  mesh(new THREE.BoxGeometry(w, h, d), mat(color), 0, h / 2, 0, g);
+  const cap = mesh(new THREE.BoxGeometry(w + 0.35, 0.32, d + 0.35), SNOW, 0, h + 0.14, 0, g);
+  cap.castShadow = false;
+  const winMat = mat(0xd9e9f7, { roughness: 0.35, emissive: 0x93b4d4, emissiveIntensity: 0.25 });
+  const cols = Math.max(2, Math.floor(w / 1.1)), rows = Math.max(3, Math.floor(h / 1.5));
+  for (let cx = 0; cx < cols; cx++) for (let ry = 0; ry < rows; ry++) {
+    if (rnd() < 0.25) continue;
+    const win = mesh(new THREE.BoxGeometry(0.55, 0.75, 0.06), winMat,
+      -w / 2 + (cx + 0.5) * (w / cols), 1.1 + ry * ((h - 1.8) / rows), d / 2 + 0.03, g);
+    win.castShadow = false;
+  }
+  return g;
+}
+building(-8.6, -9, 4.6, 9.5, 4.5, 0x7d97b5);
+building(-9.4, -17, 5.2, 13, 5, 0x6d87a8);
+building(-8.8, -26, 4.8, 10.5, 4.6, 0x87a2bd);
+building(8.8, -10, 4.8, 11, 4.6, 0x7490ae);
+building(9.6, -19, 5.4, 14.5, 5.2, 0x829db9);
+building(8.6, -28, 4.6, 9, 4.4, 0x6d87a8);
+building(-6.4, -34, 5, 12, 5, 0x93aeca);
+building(6.8, -36, 5, 13, 5, 0x8aa6c0);
+
+// ---------- Monas ----------
+{
+  const g = new THREE.Group(); g.position.set(4.7, 0, -34); g.scale.setScalar(0.92); scene.add(g);
+  const stone = mat(0xd8c9a8);
+  mesh(new THREE.BoxGeometry(4.6, 0.7, 4.6), stone, 0, 0.35, 0, g);                    // base
+  mesh(new THREE.BoxGeometry(3.4, 0.6, 3.4), stone, 0, 0.95, 0, g);
+  const shaft = mesh(new THREE.CylinderGeometry(0.62, 1.25, 10.6, 4), stone, 0, 6.5, 0, g);
+  shaft.rotation.y = Math.PI / 4;
+  mesh(new THREE.BoxGeometry(2.1, 0.55, 2.1), mat(0xc9b48c), 0, 12.05, 0, g);          // cup
+  const flame = mesh(new THREE.ConeGeometry(0.52, 1.7, 10),
+    mat(0xf5b53f, { emissive: 0xd98a12, emissiveIntensity: 0.85, roughness: 0.4 }), 0, 13.15, 0, g);
+  flame.scale.z = 0.72;
+  const cap = mesh(new THREE.BoxGeometry(4.9, 0.3, 4.9), SNOW, 0, 0.78, 0, g);
+  cap.castShadow = false;
+}
+
+// ---------- pine trees with snow ----------
+function pine(x, z, s) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); scene.add(g);
+  mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.9, 7), mat(0x6b4a33), 0, 0.45, 0, g);
+  const green = mat(0x3f6b57);
+  mesh(new THREE.ConeGeometry(1.15, 1.9, 9), green, 0, 1.65, 0, g);
+  mesh(new THREE.ConeGeometry(0.88, 1.6, 9), green, 0, 2.6, 0, g);
+  mesh(new THREE.ConeGeometry(0.58, 1.3, 9), green, 0, 3.45, 0, g);
+  const tip = mesh(new THREE.ConeGeometry(0.34, 0.7, 9), SNOW, 0, 3.85, 0, g);
+  tip.castShadow = false;
+  const ring = mesh(new THREE.CylinderGeometry(0.95, 1.12, 0.16, 9), SNOW, 0, 1.28, 0, g);
+  ring.castShadow = false;
+}
+pine(-4.9, -3.4, 1.05); pine(4.9, -3.8, 1.15);
+pine(-5.1, -9.5, 0.9);  pine(5.1, -10.5, 0.95);
+pine(-5.0, -16, 1.0);   pine(5.0, -17, 0.85);
+pine(-5.2, -23, 0.9);   pine(5.2, -24, 1.0);
+
+// street lamps with warm glow
+function lamp(x, z) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  const pole = mat(0x3c4a5a);
+  mesh(new THREE.CylinderGeometry(0.07, 0.09, 4.4, 8), pole, 0, 2.2, 0, g);
+  const armDir = x < 0 ? 1 : -1;
+  const arm = mesh(new THREE.BoxGeometry(1.1, 0.09, 0.09), pole, armDir * 0.5, 4.38, 0, g);
+  const bulb = mesh(new THREE.SphereGeometry(0.21, 12, 9),
+    mat(0xffd98a, { emissive: 0xffb84d, emissiveIntensity: 1.6 }), armDir * 1.0, 4.22, 0, g);
+  bulb.castShadow = false;
+  const cap = mesh(new THREE.SphereGeometry(0.26, 10, 6), SNOW, armDir * 1.0, 4.38, 0, g);
+  cap.scale.y = 0.45; cap.castShadow = false;
+}
+lamp(-4.3, -6.5); lamp(4.3, -8.5); lamp(-4.3, -14); lamp(4.3, -16.5);
+
+// ---------- low-poly cars ----------
+function car(x, z, color, rotY) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rotY; scene.add(g);
+  const body = mat(color, { roughness: 0.5 });
+  mesh(new THREE.BoxGeometry(1.7, 0.62, 3.4), body, 0, 0.58, 0, g);
+  mesh(new THREE.BoxGeometry(1.5, 0.58, 1.8), mat(0x5d7d99, { roughness: 0.2 }), 0, 1.12, -0.15, g);
+  const roofSnow = mesh(new THREE.BoxGeometry(1.56, 0.12, 1.86), SNOW, 0, 1.45, -0.15, g);
+  roofSnow.castShadow = false;
+  const hoodSnow = mesh(new THREE.BoxGeometry(1.56, 0.1, 0.85), SNOW, 0, 0.92, 1.2, g);
+  hoodSnow.castShadow = false;
+  const wheelMat = mat(0x232a33, { roughness: 0.9 });
+  for (const [wx, wz] of [[-0.82, 1.1], [0.82, 1.1], [-0.82, -1.1], [0.82, -1.1]]) {
+    const w = mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 14), wheelMat, wx, 0.36, wz, g);
+    w.rotation.z = Math.PI / 2;
+    const hub = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.26, 10), mat(0x9fb2c4), wx, 0.36, wz, g);
+    hub.rotation.z = Math.PI / 2; hub.castShadow = false;
+  }
+  for (const hx of [-0.55, 0.55]) {
+    const hl = mesh(new THREE.BoxGeometry(0.34, 0.2, 0.06),
+      mat(0xffe9b0, { emissive: 0xffc95e, emissiveIntensity: 0.9 }), hx, 0.62, 1.72, g);
+    hl.castShadow = false;
+  }
+}
+car(-3.3, -6.2, 0xc44b4b, 0.06);
+car(3.35, -7.2, 0x3f6fb5, Math.PI - 0.05);
+car(-3.2, -13.5, 0x7a8b99, -0.03);
+car(3.15, -15.5, 0xd8dde2, Math.PI + 0.04);
+
+// ---------- MASCOT: original chibi technician ----------
+const mascot = new THREE.Group();
+scene.add(mascot);
+const SKIN = smooth(0xe0a878);
+const TEAL = mat(0x14666b);
+const ORANGE = mat(0xf5821f, { roughness: 0.7 });
+const DARK = mat(0x232a33);
+
+// legs + shoes
+for (const sx of [-1, 1]) {
+  mesh(new THREE.BoxGeometry(0.42, 0.85, 0.46), mat(0x2e3d55), sx * 0.34, 0.62, 0, mascot);
+  const shoe = mesh(new THREE.BoxGeometry(0.52, 0.3, 0.85), DARK, sx * 0.34, 0.15, 0.12, mascot);
+  const shoeSnow = mesh(new THREE.BoxGeometry(0.54, 0.1, 0.6), SNOW, sx * 0.34, 0.33, 0.05, mascot);
+  shoeSnow.castShadow = false;
+}
+// torso: teal shirt + orange safety vest (tapered cylinder = volume)
+const torso = mesh(new THREE.CylinderGeometry(0.72, 0.92, 1.55, 20), ORANGE, 0, 1.85, 0, mascot);
+torso.scale.z = 0.82;
+const chest = mesh(new THREE.BoxGeometry(0.4, 1.3, 0.16), TEAL, 0, 1.92, 0.62, mascot);
+chest.rotation.x = -0.06;
+// reflective stripes
+for (const [y, r] of [[1.42, 0.9], [1.08, 0.94]]) {
+  const stripe = mesh(new THREE.CylinderGeometry(r, r + 0.02, 0.17, 20, 1, true),
+    mat(0xe8eef4, { roughness: 0.35, emissive: 0x9fb6cc, emissiveIntensity: 0.18 }), 0, y, 0, mascot);
+  stripe.scale.z = 0.82; stripe.castShadow = false;
+}
+// name badge
+mesh(new THREE.BoxGeometry(0.34, 0.24, 0.05), mat(0xffffff), 0.42, 2.18, 0.68, mascot);
+mesh(new THREE.BoxGeometry(0.24, 0.07, 0.055), mat(0xf5821f), 0.42, 2.23, 0.68, mascot).castShadow = false;
+// collar
+const collar = mesh(new THREE.TorusGeometry(0.4, 0.13, 10, 20), TEAL, 0, 2.62, 0, mascot);
+collar.rotation.x = Math.PI / 2 - 0.25;
+
+// arms (pivot at shoulder, capsule points down -Y)
+function makeArm(side) {
+  const g = new THREE.Group();
+  g.position.set(side * 0.78, 2.48, 0);
+  mascot.add(g);
+  const upper = mesh(new THREE.CapsuleGeometry(0.21, 0.55, 6, 12), TEAL, side * 0.1, -0.42, 0, g);
+  upper.rotation.z = side * 0.18;
+  const cuff = mesh(new THREE.CapsuleGeometry(0.23, 0.3, 6, 12), ORANGE, side * 0.2, -0.78, 0, g);
+  cuff.rotation.z = side * 0.18;
+  const hand = mesh(new THREE.SphereGeometry(0.24, 14, 11), SKIN, side * 0.28, -1.12, 0, g);
+  hand.scale.set(1, 1.12, 0.72);
+  // simple fingers
+  for (let f = -1; f <= 1; f++) {
+    const fin = mesh(new THREE.CapsuleGeometry(0.05, 0.16, 4, 8), SKIN,
+      side * 0.28 + f * 0.13, -1.38, 0.02, g);
+    fin.rotation.z = f * 0.35;
+  }
+  // snow gathering on palm (fades in via scale)
+  const palm = mesh(new THREE.SphereGeometry(0.2, 10, 7), SNOW, side * 0.28, -1.3, 0.1, g);
+  palm.scale.set(0.001, 0.001, 0.001); palm.castShadow = false;
+  return { group: g, palm };
+}
+const armL = makeArm(-1), armR = makeArm(1);
+
+// head group
+const head = new THREE.Group();
+head.position.set(0, 3.55, 0);
+mascot.add(head);
+const skull = mesh(new THREE.SphereGeometry(1.02, 28, 22), SKIN, 0, 0, 0, head);
+skull.scale.set(1, 0.96, 0.94);
+// ears
+for (const sx of [-1, 1]) {
+  const ear = mesh(new THREE.SphereGeometry(0.22, 12, 9), SKIN, sx * 1.0, -0.08, 0, head);
+  ear.scale.set(0.55, 1, 0.8);
+}
+// hair cap (top-back of sphere) + side sweep
+const hair = mesh(new THREE.SphereGeometry(1.06, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.52),
+  smooth(0x1d2733, { roughness: 0.55 }), 0, 0.1, -0.1, head);
+hair.scale.set(1, 0.96, 0.96);
+hair.rotation.x = -0.32;
+const fringe = mesh(new THREE.SphereGeometry(1.04, 24, 12, -0.9, 1.8, Math.PI * 0.3, Math.PI * 0.22),
+  smooth(0x1d2733, { roughness: 0.55 }), 0, 0.12, 0.02, head);
+fringe.scale.set(1, 0.96, 0.95);
+// snow patch on hair
+const hairSnow = mesh(new THREE.SphereGeometry(0.42, 14, 9), SNOW, -0.18, 0.98, -0.05, head);
+hairSnow.scale.set(1.3, 0.3, 1.05); hairSnow.castShadow = false;
+// cheeks
+for (const sx of [-1, 1]) {
+  const cheek = mesh(new THREE.SphereGeometry(0.2, 12, 9),
+    smooth(0xf0a184, { transparent: true, opacity: 0.75 }), sx * 0.58, -0.34, 0.82, head);
+  cheek.scale.set(1.15, 0.7, 0.35); cheek.castShadow = false;
+}
+// eyes: white + pupil (pupils move up)
+const pupils = [];
+for (const sx of [-1, 1]) {
+  const white = mesh(new THREE.SphereGeometry(0.21, 16, 12), smooth(0xffffff, { roughness: 0.3 }),
+    sx * 0.37, 0.02, 0.88, head);
+  white.scale.set(1, 1.18, 0.55); white.castShadow = false;
+  const pupil = mesh(new THREE.SphereGeometry(0.105, 12, 9), smooth(0x1a222d, { roughness: 0.3 }),
+    sx * 0.37, 0.02, 1.02, head);
+  pupil.scale.set(1, 1.15, 0.5); pupil.castShadow = false;
+  const glint = mesh(new THREE.SphereGeometry(0.035, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }), sx * 0.37 + 0.04, 0.09, 1.09, head);
+  glint.castShadow = false;
+  pupils.push({ pupil, glint, baseY: 0.02 });
+}
+// brows
+const brows = [];
+for (const sx of [-1, 1]) {
+  const brow = mesh(new THREE.CapsuleGeometry(0.045, 0.3, 4, 8), smooth(0x1d2733),
+    sx * 0.37, 0.42, 0.95, head);
+  brow.rotation.z = Math.PI / 2 + sx * 0.18;
+  brow.castShadow = false;
+  brows.push(brow);
+}
+// nose
+const nose = mesh(new THREE.SphereGeometry(0.09, 10, 8), smooth(0xd1945f), 0, -0.2, 0.97, head);
+nose.scale.set(0.8, 1.15, 0.7); nose.castShadow = false;
+// mouth: surprised O -> smile (crossfade by scale)
+const mouthO = mesh(new THREE.TorusGeometry(0.13, 0.055, 10, 18), smooth(0x8a4a3a), 0, -0.52, 0.9, head);
+mouthO.castShadow = false;
+const mouthIn = mesh(new THREE.CircleGeometry(0.12, 16), smooth(0x5e2f28), 0, -0.52, 0.89, head);
+mouthIn.castShadow = false;
+const smile = mesh(new THREE.TorusGeometry(0.24, 0.05, 10, 20, Math.PI), smooth(0x8a4a3a), 0, -0.42, 0.9, head);
+smile.rotation.z = Math.PI; smile.castShadow = false;
+smile.scale.setScalar(0.001);
+// glasses: rings + bridge + temples
+const glassMat = smooth(0x27313f, { roughness: 0.4 });
+for (const sx of [-1, 1]) {
+  const ring = mesh(new THREE.TorusGeometry(0.34, 0.05, 10, 28), glassMat, sx * 0.37, 0.04, 0.98, head);
+  ring.castShadow = false;
+  const temple = mesh(new THREE.BoxGeometry(0.07, 0.07, 0.95), glassMat, sx * 0.74, 0.14, 0.52, head);
+  temple.castShadow = false;
+}
+mesh(new THREE.BoxGeometry(0.22, 0.07, 0.07), glassMat, 0, 0.14, 0.99, head).castShadow = false;
+
+// breath puffs (cold air)
+const breathMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0, roughness: 1 });
+const breath = mesh(new THREE.SphereGeometry(0.3, 12, 9), breathMat, 0.35, 3.0, 1.0, mascot);
+breath.castShadow = false;
+
+// ---------- falling snow particles ----------
+const FLAKES = 1100;
+const flakeGeo = new THREE.BufferGeometry();
+const fPos = new Float32Array(FLAKES * 3);
+const fSeed = [];
+for (let i = 0; i < FLAKES; i++) {
+  fSeed.push({
+    x: (rnd() - 0.5) * 26, y: rnd() * 15, z: 6 - rnd() * 38,
+    speed: 1.1 + rnd() * 1.5, sway: rnd() * Math.PI * 2, swayAmp: 0.25 + rnd() * 0.5
+  });
+}
+flakeGeo.setAttribute("position", new THREE.BufferAttribute(fPos, 3));
+const flakeTex = (() => {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.55, "rgba(255,255,255,0.85)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const flakes = new THREE.Points(flakeGeo, new THREE.PointsMaterial({
+  size: 0.16, map: flakeTex, transparent: true, opacity: 0.95,
+  depthWrite: false, sizeAttenuation: true
+}));
+scene.add(flakes);
+
+// ---------- animation state (all deterministic functions of t) ----------
+const S = {
+  t: 0, enter: 0, armRaise: 0, headUp: 0, pupilUp: 0, browUp: 0,
+  smile: 0, palmSnow: 0, bob: 0, breath: 0, camDolly: 0
+};
+
+function render() {
+  const t = S.t;
+  // camera: gentle dolly-in, slight rise, mascot lower-center, Monas over right shoulder
+  const camZ = 13.6 - S.camDolly * 1.5;
+  camera.position.set(0.35 - S.camDolly * 0.35, 3.55 + S.camDolly * 0.25, camZ);
+  camera.lookAt(0, 3.05, 0);
+
+  // mascot entrance + idle bob
+  mascot.position.y = (1 - S.enter) * -0.55 + S.bob;
+  mascot.rotation.y = Math.sin(t * 0.55) * 0.045;
+
+  // arms: down-out -> raised catching snow
+  const raise = S.armRaise;
+  armL.group.rotation.z = -0.22 - raise * 2.35;
+  armR.group.rotation.z = 0.22 + raise * 2.35;
+  armL.group.rotation.x = -raise * 0.35;
+  armR.group.rotation.x = -raise * 0.35;
+  const ps = Math.max(0.001, S.palmSnow);
+  armL.palm.scale.set(ps, ps * 0.55, ps);
+  armR.palm.scale.set(ps, ps * 0.55, ps);
+
+  // head looks up, pupils follow, brows rise
+  head.rotation.x = -S.headUp * 0.3;
+  head.rotation.z = S.headUp * 0.06;
+  head.position.y = 3.55 + S.headUp * 0.08;
+  for (const p of pupils) {
+    p.pupil.position.y = p.baseY + S.pupilUp * 0.09;
+    p.glint.position.y = 0.09 + S.pupilUp * 0.09;
+  }
+  brows.forEach((b) => { b.position.y = 0.42 + S.browUp * 0.1; });
+
+  // mouth O -> smile
+  const oScale = Math.max(0.001, 1 - S.smile);
+  mouthO.scale.setScalar(oScale);
+  mouthIn.scale.setScalar(oScale);
+  smile.scale.setScalar(Math.max(0.001, S.smile));
+
+  // breath puff
+  breathMat.opacity = S.breath * 0.55;
+  const bs = 0.5 + S.breath * 1.1;
+  breath.scale.set(bs * 1.25, bs * 0.8, bs * 0.8);
+  breath.position.set(0.35 + S.breath * 0.85, 3.0 + S.breath * 0.3, 1.0);
+
+  // snow fall (pure function of t)
+  for (let i = 0; i < FLAKES; i++) {
+    const f = fSeed[i];
+    let y = (f.y - t * f.speed) % 15;
+    if (y < 0) y += 15;
+    fPos[i * 3] = f.x + Math.sin(t * 0.9 + f.sway) * f.swayAmp;
+    fPos[i * 3 + 1] = y;
+    fPos[i * 3 + 2] = f.z;
+  }
+  flakeGeo.attributes.position.needsUpdate = true;
+
+  renderer.render(scene, camera);
+}
+
+const tl = gsap.timeline({ paused: true, onUpdate: render });
+
+// master clock so snow/camera stay deterministic on seek
+tl.to(S, { t: 6, duration: 6, ease: "none" }, 0);
+tl.to(S, { camDolly: 1, duration: 6, ease: "sine.inOut" }, 0);
+
+// overlay entrance (same as vector version)
+tl.fromTo("#kicker", { opacity: 0, y: -24 }, { opacity: 1, y: 0, duration: 0.7, ease: "power2.out" }, 0.15);
+tl.fromTo("#title", { opacity: 0, y: -56, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.9, ease: "back.out(1.6)" }, 0.3);
+tl.fromTo("#caption", { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" }, 0.9);
+
+// mascot arc: enter surprised -> look up -> raise hands -> smile
+tl.to(S, { enter: 1, duration: 0.8, ease: "power2.out" }, 0.2);
+tl.to(S, { browUp: 1, duration: 0.5, ease: "power2.out" }, 0.8);
+tl.to(S, { pupilUp: 1, headUp: 1, duration: 1.1, ease: "sine.inOut" }, 1.5);
+tl.to(S, { armRaise: 1, duration: 1.3, ease: "sine.inOut" }, 1.7);
+tl.to(S, { smile: 1, duration: 0.5, ease: "power2.out" }, 2.95);
+tl.to(S, { palmSnow: 1, duration: 0.9, ease: "sine.out" }, 3.4);
+tl.to(S, { bob: 0.07, duration: 1.4, ease: "sine.inOut", yoyo: true, repeat: 1 }, 3.2);
+tl.fromTo(S, { breath: 0 }, { breath: 1, duration: 1.1, ease: "sine.out" }, 3.6);
+tl.to(S, { breath: 0, duration: 0.05 }, 4.75);
+tl.fromTo(S, { breath: 0 }, { breath: 1, duration: 1.0, ease: "sine.out" }, 5.0);
+
+window.__timelines["main"] = tl;
+tl.seek(0);
+render();
+</script>
+</body>
+</html>
