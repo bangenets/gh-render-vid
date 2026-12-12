@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AbsoluteFill,
+  Audio,
   Composition,
   Easing,
   Img,
@@ -9,7 +10,13 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import {ARM_IMAGE, BG1_IMAGE, BG2_IMAGE, BG3_IMAGE, PANEL_IMAGE} from "./assets";
+import {
+  ARM_IMAGE, BG1_IMAGE, BG2_IMAGE, BG3_IMAGE, PANEL_IMAGE,
+  M1_ARM_IMAGE, M1_BODY_IMAGE, M1_HEAD_IMAGE,
+  M2_ARM_IMAGE, M2_BODY_IMAGE, M2_HEAD_IMAGE,
+  M3_ARM_IMAGE, M3_BODY_IMAGE, M3_HEAD_IMAGE,
+  VO_AUDIO, VO_ENVELOPE,
+} from "./assets";
 
 const clamp = {
   extrapolateLeft: "clamp" as const,
@@ -56,11 +63,13 @@ const Caption: React.FC<{step: string; text: string; lf: number}> = ({
   );
 };
 
-// Kerangka satu babak: kamera push-in pelan + crossfade masuk/keluar.
+// Kerangka satu babak: kamera membuka dekat ke mandor (presenter),
+// lalu melebar ke struktur yang dia tunjuk. Caption di luar gerak kamera.
 const SceneShell: React.FC<{
   index: number;
+  caption: React.ReactNode;
   children: (lf: number) => React.ReactNode;
-}> = ({index, children}) => {
+}> = ({index, caption, children}) => {
   const frame = useCurrentFrame();
   const start = index * SCENE;
   const lf = frame - start;
@@ -68,10 +77,12 @@ const SceneShell: React.FC<{
   const fadeIn = index === 0 ? 1 : interpolate(lf, [-FADE, 0], [0, 1], clamp);
   const fadeOut =
     index === 2 ? 1 : interpolate(lf, [SCENE, SCENE + FADE], [1, 0], clamp);
-  const cam = interpolate(lf, [0, SCENE], [1.0, 1.04], {
-    ...clamp,
-    easing: Easing.inOut(Easing.quad),
+  const camK = [0, 42, 92, SCENE];
+  const cam = interpolate(lf, camK, [1.42, 1.34, 1.1, 1.045], {
+    ...clamp, easing: Easing.inOut(Easing.quad),
   });
+  const ox = interpolate(lf, camK, [23, 25, 42, 50], clamp);
+  const oy = interpolate(lf, camK, [73, 71, 64, 60], clamp);
   return (
     <AbsoluteFill style={{opacity: Math.min(fadeIn, fadeOut)}}>
       <div
@@ -79,11 +90,12 @@ const SceneShell: React.FC<{
           position: "absolute",
           inset: 0,
           transform: `scale(${cam})`,
-          transformOrigin: "50% 60%",
+          transformOrigin: `${ox}% ${oy}%`,
         }}
       >
         {children(Math.max(0, Math.min(SCENE, lf)))}
       </div>
+      {caption}
     </AbsoluteFill>
   );
 };
@@ -101,6 +113,110 @@ const Svg: React.FC<{children: React.ReactNode}> = ({children}) => (
     {children}
   </svg>
 );
+
+
+// ---- Mandor presenter: badan/kepala/lengan menunjuk bergerak menjelaskan
+type MandorCfg = {
+  body: string; head: string; arm: string;
+  bodyBox: [number, number, number, number];
+  headBox: [number, number, number, number];
+  armBox: [number, number, number, number];
+  neck: [number, number]; shoulder: [number, number];
+  mouth: [number, number]; eyes: [number, number][];
+  skin: string;
+};
+const MANDOR: MandorCfg[] = [
+  {body: M1_BODY_IMAGE, head: M1_HEAD_IMAGE, arm: M1_ARM_IMAGE,
+   bodyBox: [64, 750, 422, 1344], headBox: [86, 750, 266, 938], armBox: [220, 802, 422, 938],
+   neck: [172, 924], shoulder: [242, 912], mouth: [206, 897], eyes: [[168, 862], [211, 860]],
+   skin: "#e8ac7c"},
+  {body: M2_BODY_IMAGE, head: M2_HEAD_IMAGE, arm: M2_ARM_IMAGE,
+   bodyBox: [52, 744, 430, 1344], headBox: [60, 744, 280, 964], armBox: [232, 858, 430, 968],
+   neck: [178, 950], shoulder: [254, 942], mouth: [211, 921], eyes: [[165, 888], [213, 886]],
+   skin: "#eab082"},
+  {body: M3_BODY_IMAGE, head: M3_HEAD_IMAGE, arm: M3_ARM_IMAGE,
+   bodyBox: [82, 862, 400, 1344], headBox: [82, 878, 284, 1056], armBox: [234, 862, 400, 1068],
+   neck: [182, 1044], shoulder: [256, 1044], mouth: [205, 1017], eyes: [[171, 985], [215, 983]],
+   skin: "#e2a878"},
+];
+
+const LayerImg: React.FC<{src: string; box: [number, number, number, number]}> = ({src, box}) => (
+  <Img src={src} style={{
+    position: "absolute", left: box[0] * S, top: box[1] * S,
+    width: (box[2] - box[0]) * S, height: (box[3] - box[1]) * S,
+  }} />
+);
+
+const Mandor: React.FC<{scene: number; lf: number}> = ({scene, lf}) => {
+  const frame = useCurrentFrame();
+  const c = MANDOR[scene];
+  const ease = {...clamp, easing: Easing.inOut(Easing.sin)};
+  // Gestur lengan: menyapu lebar + mengetuk tegas ke arah pekerjaan.
+  const armAngle = interpolate(lf,
+    [0, 16, 34, 52, 70, 88, 108, 128, 150],
+    [12, -20, 8, -22, 6, -18, 10, -12, 2], ease);
+  // Kepala: menoleh penonton <-> pekerjaan + anggukan tegas.
+  const headAngle = interpolate(lf,
+    [0, 20, 40, 60, 82, 104, 126, 150],
+    [-7, 8, -6, 9, -5, 7, -3, 2], ease);
+  const headX = interpolate(lf, [0, 40, 82, 126, 150], [0, 9, 2, 8, 3], ease);
+  const nodY = Math.abs(Math.sin((lf / 30) * Math.PI * 1.6)) * 5;
+  // Badan: bernapas, condong, bergeser mengikuti penekanan.
+  const bobY = Math.sin((lf / 30) * Math.PI * 2 * 0.55) * 4;
+  const lean = interpolate(lf, [0, 34, 70, 108, 150], [-1.6, 2.2, -1.2, 2.0, 0.4], ease);
+  const shiftX = interpolate(lf, [0, 52, 104, 150], [0, 10, 3, 7], ease);
+  // Mulut mengikuti envelope VO; kedip berkala.
+  const env = VO_ENVELOPE[Math.min(449, Math.max(0, frame))] || 0;
+  const envPrev = VO_ENVELOPE[Math.min(449, Math.max(0, frame - 1))] || 0;
+  const open = Math.min(1, (env * 0.65 + envPrev * 0.35) * 2.6);
+  const blink = frame % 97 < 4 ? 1 : 0;
+  const [mx, my] = c.mouth;
+  return (
+    <div style={{
+      position: "absolute", inset: 0,
+      transform: `translate(${shiftX * S}px, ${bobY * S}px) rotate(${lean}deg) scale(1.015)`,
+      transformOrigin: `${180 * S}px ${1344 * S}px`,
+    }}>
+      <LayerImg src={c.body} box={c.bodyBox} />
+      <div style={{
+        position: "absolute", inset: 0,
+        transform: `rotate(${armAngle}deg)`,
+        transformOrigin: `${c.shoulder[0] * S}px ${c.shoulder[1] * S}px`,
+      }}>
+        <LayerImg src={c.arm} box={c.armBox} />
+      </div>
+      <div style={{
+        position: "absolute", inset: 0,
+        transform: `translate(${headX * S}px, ${nodY * S}px) rotate(${headAngle}deg)`,
+        transformOrigin: `${c.neck[0] * S}px ${c.neck[1] * S}px`,
+      }}>
+        <LayerImg src={c.head} box={c.headBox} />
+        <Svg>
+          <defs>
+            <radialGradient id={`skinFade${scene}`}>
+              <stop offset="55%" stopColor={c.skin} stopOpacity={0.96} />
+              <stop offset="100%" stopColor={c.skin} stopOpacity={0} />
+            </radialGradient>
+          </defs>
+          {/* Mulut bicara: tutup mulut asli, gambar mulut buka-tutup */}
+          <ellipse cx={mx} cy={my + 1} rx={23} ry={17} fill={`url(#skinFade${scene})`} />
+          <ellipse cx={mx} cy={my + 3 + open * 3} rx={10.5} ry={3 + open * 8} fill="#7c2d20" />
+          <ellipse cx={mx} cy={my + open * 1.5} rx={8} ry={2.2 + open * 1.6} fill="#fff4e0" />
+          <path d={`M ${mx - 12} ${my - 3} Q ${mx} ${my - 7} ${mx + 12} ${my - 3}`}
+            fill="none" stroke="#8a4a34" strokeWidth={2} strokeLinecap="round" />
+          {/* Kedip */}
+          {blink === 1 && c.eyes.map(([ex, ey], i) => (
+            <g key={i}>
+              <ellipse cx={ex} cy={ey} rx={13} ry={11} fill={c.skin} />
+              <path d={`M ${ex - 11} ${ey + 1} Q ${ex} ${ey + 6} ${ex + 11} ${ey + 1}`}
+                fill="none" stroke="#4a3226" strokeWidth={2.6} strokeLinecap="round" />
+            </g>
+          ))}
+        </Svg>
+      </div>
+    </div>
+  );
+};
 
 // ---- Babak 1: tanah kosong, garis batas tergambar, lengan ekskavator menggali
 const Scene1: React.FC<{lf: number}> = ({lf}) => {
@@ -184,7 +300,7 @@ const Scene1: React.FC<{lf: number}> = ({lf}) => {
           }}
         />
       </div>
-      <Caption step="LANGKAH 1" text="Tanah kosong, lahan ditandai." lf={lf} />
+      <Mandor scene={0} lf={lf} />
       <span style={{display: "none"}}>{t}</span>
     </>
   );
@@ -247,7 +363,7 @@ const Scene2: React.FC<{lf: number}> = ({lf}) => {
         {/* Sapuan cahaya naik di tulangan kolom depan */}
         <rect x={556} y={sweepY} width={72} height={26} fill="rgba(255,230,180,0.20)" />
       </Svg>
-      <Caption step="LANGKAH 2" text="Fondasi dicor dari mixer." lf={lf} />
+      <Mandor scene={1} lf={lf} />
     </>
   );
 };
@@ -312,11 +428,7 @@ const Scene3: React.FC<{lf: number}> = ({lf}) => {
           }}
         />
       </div>
-      <Caption
-        step="LANGKAH 3"
-        text="Panel bekisting kolom diangkat crane."
-        lf={lf}
-      />
+      <Mandor scene={2} lf={lf} />
     </>
   );
 };
@@ -326,9 +438,16 @@ const Scene: React.FC = () => {
   const t = frame / 30;
   return (
     <AbsoluteFill style={{backgroundColor: "#f2c99a", overflow: "hidden"}}>
-      <SceneShell index={0}>{(lf) => <Scene1 lf={lf} />}</SceneShell>
-      <SceneShell index={1}>{(lf) => <Scene2 lf={lf} />}</SceneShell>
-      <SceneShell index={2}>{(lf) => <Scene3 lf={lf} />}</SceneShell>
+      <Audio src={VO_AUDIO} />
+      <SceneShell index={0} caption={<Caption step="LANGKAH 1" text="Tanah kosong, lahan ditandai." lf={Math.max(0, Math.min(SCENE, frame))} />}>
+        {(lf) => <Scene1 lf={lf} />}
+      </SceneShell>
+      <SceneShell index={1} caption={<Caption step="LANGKAH 2" text="Fondasi dicor dari mixer." lf={Math.max(0, Math.min(SCENE, frame - SCENE))} />}>
+        {(lf) => <Scene2 lf={lf} />}
+      </SceneShell>
+      <SceneShell index={2} caption={<Caption step="LANGKAH 3" text="Panel bekisting kolom diangkat crane." lf={Math.max(0, Math.min(SCENE, frame - 2 * SCENE))} />}>
+        {(lf) => <Scene3 lf={lf} />}
+      </SceneShell>
       {DUST.map((p, i) => (
         <div
           key={i}

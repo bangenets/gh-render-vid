@@ -18,3 +18,20 @@ elemen bergeraknya dipotong jadi lapisan transparan.
 
 Render hanya di GitHub Actions (repo bangenets/gh-render-vid);
 di VM hanya still QC.
+
+## v2 — mandor presenter + VO (revisi masukan Hendra)
+
+Mandor dibedah 3 lapisan per babak (badan/kepala/lengan menunjuk, pivot
+leher + bahu; `tools/mandor_poly.py`), background bekas maskot diisi
+tekstur tanah asli. Gerak menjelaskan amplitudo besar: gestur lengan
+menyapu + mengetuk, kepala menoleh/angguk, badan condong/bernapas,
+mulut buka-tutup mengikuti envelope VO, kedip berkala. Kamera tiap
+babak membuka dekat ke mandor lalu melebar ke struktur.
+
+VO Bahasa Indonesia via switch `local-vo-indonesia` — mesin yang bunyi:
+**Gemini Achird** (21 dtk mentah, jeda panjang dipotong + atempo 1,35
+jadi 15 dtk, -14,9 LUFS, TP -1,0). Naskah: "Lihat ya. Kita mulai dari
+tanah kosong, lahannya ditandai dulu. Kedua, fondasinya dicor yang
+kuat. Baru setelah itu, kolom pertama naik. Begini urutan bangun
+gedung yang benar." Audio + envelope disematkan base64 di assets.ts
+(sumber: `tools/vo-mandor.mp3`, `tools/vo-envelope.json`).
