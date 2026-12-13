@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=1080, height=1920">
+<script src="./node_modules/gsap/dist/gsap.min.js"></script>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.min.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#a8d8ee}
+#root{width:1080px;height:1920px;position:relative;font-family:"DejaVu Sans",Arial,sans-serif}
+.clip{position:absolute}
+#stage{left:0;top:0;width:1080px;height:1920px}
+#stage canvas{display:block}
+#caption{left:140px;top:1660px;width:800px;text-align:center;color:#fff;font-size:64px;font-weight:900;letter-spacing:1px;text-shadow:0 4px 0 rgba(30,60,40,.35),0 10px 28px rgba(10,40,30,.55)}
+#credit{left:0;top:1830px;width:1080px;text-align:center;color:rgba(255,255,255,.85);font-size:30px;font-weight:700;text-shadow:0 2px 10px rgba(10,40,30,.6)}
+</style></head><body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="18" data-width="1080" data-height="1920">
+<div id="stage" class="clip" data-start="0" data-duration="18" data-track-index="0"></div>
+<div id="caption" class="clip" data-start="0" data-duration="18" data-track-index="1">Dunia Polyfork</div>
+<div id="credit" class="clip" data-start="0" data-duration="18" data-track-index="1">Aset 3D: Polyfork (CC BY 4.0)</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+window.__timelines = window.__timelines || {};
+const DUR = 18, W = 1080, H = 1920;
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(W,H); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+document.getElementById('stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xd6ecdd, 34, 72);
+const sky = new THREE.Mesh(new THREE.SphereGeometry(95,24,16), new THREE.ShaderMaterial({
+  side:THREE.BackSide, depthWrite:false, fog:false,
+  vertexShader:'varying vec3 vP; void main(){vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader:'varying vec3 vP; void main(){float t=clamp(normalize(vP).y*1.7+0.22,0.0,1.0); vec3 c=mix(vec3(0.94,0.96,0.90),vec3(0.32,0.62,0.92),t); gl_FragColor=vec4(c,1.0);}'
+}));
+scene.add(sky);
+const camera = new THREE.PerspectiveCamera(42, W/H, 0.1, 220);
+const sun = new THREE.DirectionalLight(0xfff0d0, 2.7);
+sun.position.set(14,22,11); sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-20; sun.shadow.camera.right=20; sun.shadow.camera.top=20; sun.shadow.camera.bottom=-20;
+sun.shadow.camera.far=65; sun.shadow.bias=-0.0004;
+scene.add(sun); scene.add(new THREE.HemisphereLight(0xcfe8ff,0x6f8f57,0.95));
+const mat=(c,r=0.95)=>new THREE.MeshStandardMaterial({color:c,roughness:r,flatShading:true});
+for(const [r,c,y] of [[38,'#6fa855',-0.04],[17,'#82ba63',0.0],[10,'#8fc46e',0.02]]){
+  const g=new THREE.Mesh(new THREE.CircleGeometry(r,48),mat(c));
+  g.rotation.x=-Math.PI/2; g.position.y=y; g.receiveShadow=true; scene.add(g);
+}
+const road=new THREE.Mesh(new THREE.PlaneGeometry(3.2,26),mat('#c9b183'));
+road.rotation.x=-Math.PI/2; road.rotation.z=0.32; road.position.set(2.6,0.035,1); road.receiveShadow=true; scene.add(road);
+const river=new THREE.Group();
+const water=new THREE.Mesh(new THREE.PlaneGeometry(40,3.6),new THREE.MeshStandardMaterial({color:'#2fa8b8',roughness:0.22,metalness:0.05}));
+water.rotation.x=-Math.PI/2; water.position.y=0.07; water.receiveShadow=true; river.add(water);
+for(const s of [-1,1]){
+  const bank=new THREE.Mesh(new THREE.PlaneGeometry(40,0.8),mat('#dec48f'));
+  bank.rotation.x=-Math.PI/2; bank.position.set(0,0.05,s*2.1); bank.receiveShadow=true; river.add(bank);
+}
+river.position.set(0,0,5.6); river.rotation.y=0.07; scene.add(river);
+for(const [x,z,s,c] of [[-13,-19,10,'#5d9a5e'],[0,-23,13,'#4f8f63'],[13,-19,10,'#639f66'],[-20,-14,8,'#6fae6d'],[20,-14,8,'#6fae6d']]){
+  const hill=new THREE.Mesh(new THREE.ConeGeometry(s,s*0.6,7),mat(c));
+  hill.position.set(x,s*0.28,z); scene.add(hill);
+}
+let seed=11; const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+const clouds=[];
+for(const [x,y,z,s] of [[-9,13.5,-24,1.4],[7,15,-26,1.7],[14,12,-22,1.1]]){
+  const cl=new THREE.Group();
+  for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.IcosahedronGeometry(s*(0.7+rnd()*0.4),0),mat('#ffffff'));b.position.set(i*s*0.9-s*1.3,rnd()*0.4,0);b.scale.y=0.55;cl.add(b);}
+  cl.position.set(x,y,z); cl.userData.x0=x; scene.add(cl); clouds.push(cl);
+}
+const loader=new GLTFLoader(); const cache={};
+async function load(id){ if(!cache[id]) cache[id]=await loader.loadAsync('assets/'+id+'.glb'); return cache[id]; }
+const mixers=[];
+async function place(id,x,z,{s=1,ry=0,y=0,anim=null}={}){
+  const g=await load(id);
+  const o=anim?skClone(g.scene):g.scene.clone(true);
+  o.scale.setScalar(s); o.rotation.y=ry; o.position.set(x,y,z);
+  o.traverse(m=>{ if(m.isMesh){m.castShadow=true;m.receiveShadow=true;} });
+  scene.add(o);
+  const box=new THREE.Box3().setFromObject(o);
+  o.position.y += (y-box.min.y); o.userData.y0=o.position.y;
+  if(anim && g.animations.length){
+    const clip=g.animations.find(a=>a.name===anim)||g.animations[0];
+    const mixer=new THREE.AnimationMixer(o);
+    const act=mixer.clipAction(clip); act.play();
+    mixers.push({mixer, dur:clip.duration, off:rnd()*clip.duration});
+  }
+  return o;
+}
+const jobs=[]; const P=(...a)=>{const p=place(...a); jobs.push(p); return p;};
+// kampung
+P('thatched-cottage-0e63f5',-4.6,-5.4,{s:0.92,ry:0.4});
+P('two-story-house-40f6dc',-8.6,-8.6,{s:0.66,ry:0.3});
+P('stilted-granary-3e7d7d',1.8,-7.6,{s:1.3,ry:-0.35});
+P('water-mill-b31972',-10.5,-4.6,{s:0.58,ry:0.65});
+P('market-stall-94937d',-6.4,-1.6,{s:1.05,ry:0.55});
+P('village-well-f8e361',-2.4,-3.2,{s:0.95,ry:0.2});
+P('clothes-line-ee47e4',-7.8,-6.4,{s:0.95,ry:0.9});
+for(let i=0;i<4;i++) P('wooden-fence-3d8ee7',-8.6+i*2.0,-0.2,{s:0.95,ry:0.05});
+// site
+const excavatorP=P('tracked-excavator-8ebd3c',5.2,-0.6,{s:0.78,ry:-0.95});
+const mixerP=P('cement-mixer-on-a-8fb979',3.4,2.2,{s:1.2,ry:-0.55});
+P('scaffold-bay-4e051b',8.6,-3.2,{s:1.0,ry:-0.35});
+P('spoil-heap-9aaa11',4.0,-2.6,{s:0.85});
+P('material-pallet-6af263',7.2,0.9,{s:1.05,ry:0.4});
+P('rebar-assembly-889031',9.0,-0.6,{s:0.85,ry:0.3});
+P('wooden-crate-b9c96a',6.3,2.6,{s:1.25,ry:0.4});
+P('barrel-aadc94',5.5,2.9,{s:1.15});
+for(const [x,z] of [[2.6,3.4],[4.6,3.7],[7.6,3.2],[8.8,1.8]]) P('site-traffic-cone-d3ce94',x,z,{s:1.15});
+// sungai
+P('wooden-bridge-9d2308',-0.6,5.6,{s:1.6,ry:Math.PI/2+0.07,y:0.14});
+const skiffP=P('lake-rowing-skiff-4916e7',-6.2,6.1,{s:0.95,ry:1.2,y:0.03});
+P('lily-pads-b0c5d0',4.8,6.2,{s:1.15,y:0.11});
+P('reed-bed-bbbefb',-4.2,3.9,{s:1.25});
+P('reed-bed-bbbefb',3.4,7.6,{s:1.05,ry:2});
+// pohon + vegetasi
+const trees=['oak-tree-50ee7c','broadleaf-oak-997c22','orchard-apple-tree-b21f85','apple-tree-ef0ba0'];
+for(let i=0;i<16;i++) P(trees[i%4],-16+rnd()*32,-15.5+rnd()*5,{s:0.8+rnd()*0.6,ry:rnd()*6.28});
+for(const [x,z,s] of [[-10.5,-2.5,1.05],[10.8,-5.5,1.0],[-1.5,-10.5,0.95],[5.5,-10,1.05],[-11.5,1.5,0.9],[11.5,0.5,0.95],[0.5,-4.8,0.8]])
+  P(trees[Math.floor(rnd()*4)],x,z,{s,ry:rnd()*6.28});
+P('broadleaf-oak-997c22',-9.6,10.5,{s:0.9,ry:0.6});
+P('oak-tree-50ee7c',9.8,10.2,{s:0.85,ry:2.2});
+const veg=['bush-8bb596','round-bush-cd2ac0','fern-plant-1559b8','grass-tuft-5ccff0','wildflower-68d3a1'];
+for(let i=0;i<55;i++){
+  const x=-14+rnd()*28, z=-12+rnd()*21;
+  if(Math.abs(z-5.6-x*0.07)<2.4) continue;
+  const id=veg[i%5];
+  P(id,x,z,{s:(id.includes('wildflower')?2.4:1.1)+rnd()*1.1,ry:rnd()*6.28});
+}
+for(const [x,z] of [[-4.8,-4.2],[2.2,-5.2],[-6,9.8],[5.4,10.2]]) P('flower-bed-708e73',x,z,{s:1.6,ry:x});
+const chicken1P=P('village-chicken-9ba715',-3.4,-1.2,{s:2.2,ry:-0.7});
+P('village-chicken-9ba715',-2.8,-1.8,{s:1.9,ry:0.9});
+// karakter
+const mandorP=P('site-manager-d60b95',-3.6,8.9,{s:1.55,ry:1.35,anim:'Walk'});
+const workerP=P('construction-worker-c1ad8c',1.6,1.4,{s:1.05,ry:2.2,anim:'Walk'});
+P('groundworker-083f5c',6.8,-1.9,{s:1.05,ry:2.4,anim:'Idle'});
+const childP=P('village-child-bef09e',-0.6,5.4,{s:1.0,ry:0.2,y:1.05,anim:'Idle'});
+const womanP=P('townswoman-5aa87f',-3.4,-0.6,{s:1.05,ry:-1.4,anim:'Walk'});
+P('fisherman-in-waders-6dc25e',-6.9,4.1,{s:1.05,ry:2.8,anim:'Idle'});
+
+const [mandor,worker,woman,child,excavator,mixerTruck,skiff,chicken1] =
+  await Promise.all([mandorP,workerP,womanP,childP,excavatorP,mixerP,skiffP,chicken1P]);
+await Promise.all(jobs);
+const turntable=excavator.getObjectByName('turntable');
+const drum=mixerTruck.getObjectByName('drum');
+const captionEl=document.getElementById('caption');
+const clamp01=v=>Math.max(0,Math.min(1,v));
+const smooth=v=>{v=clamp01(v);return v*v*(3-2*v);};
+const lerp=(a,b,k)=>a+(b-a)*k;
+// kunci kamera: [t, pos, look]
+const KEYS=[
+  [0,   [11.5,13,27],   [-0.6,0.6,-3]],
+  [4.5, [-9.5,4.6,16.5],[-0.5,1.2,4.2]],
+  [9,   [-5.8,3.4,14.5],[-0.4,1.5,8.2]],
+  [13.5,[7.2,6.2,14.2],[4.8,1.2,-0.4]],
+  [18,  [12.5,14.5,28.5],[0,0.5,-3]],
+];
+function camAt(t){
+  let i=0; while(i<KEYS.length-2 && t>KEYS[i+1][0]) i++;
+  const [t0,p0,l0]=KEYS[i], [t1,p1,l1]=KEYS[i+1];
+  const k=smooth((t-t0)/(t1-t0));
+  camera.position.set(lerp(p0[0],p1[0],k),lerp(p0[1],p1[1],k),lerp(p0[2],p1[2],k));
+  camera.lookAt(lerp(l0[0],l1[0],k),lerp(l0[1],l1[1],k),lerp(l0[2],l1[2],k));
+}
+const CAPTIONS=[[0,'Dunia Polyfork'],[4.5,'Sungai & jembatan'],[9,'Mandor jalan'],[13.5,'Site konstruksi'],[16.2,'4.134 model']];
+const S={t:0};
+function render(){
+  const t=S.t;
+  camAt(t);
+  // mandor jalan menyusuri tepi sungai ke arah site
+  const mk=smooth(t/DUR);
+  mandor.position.x=lerp(-3.6,2.6,mk);
+  mandor.position.z=lerp(8.9,7.6,mk);
+  mandor.rotation.y=1.35+Math.sin(t*0.8)*0.05;
+  // pekerja jalan bolak-balik di site
+  const wk=(Math.sin(t*0.45)+1)/2;
+  worker.position.x=lerp(1.6,4.4,wk); worker.position.z=lerp(1.4,0.2,wk);
+  worker.rotation.y=Math.cos(t*0.45)>=0?2.2:-0.9;
+  // warga jalan di kampung
+  const vk=(Math.sin(t*0.35+2)+1)/2;
+  woman.position.x=lerp(-3.4,-6.2,vk); woman.rotation.y=Math.cos(t*0.35+2)>=0?-1.4:1.7;
+  // anak di jembatan melambai (bob halus), ayam patuk, perahu goyang
+  child.position.y=child.userData.y0+Math.abs(Math.sin(t*2.2))*0.06;
+  chicken1.rotation.x=Math.max(0,Math.sin(t*3.1))*0.35;
+  skiff.position.y=skiff.userData.y0+Math.sin(t*1.4)*0.045;
+  skiff.rotation.z=Math.sin(t*1.1)*0.03;
+  // mesin digerakkan kode: excavator slew, drum mixer berputar
+  if(turntable) turntable.rotation.y=Math.sin(t*0.55)*0.55;
+  if(drum) drum.rotation.z=t*1.6;
+  // air + awan hidup
+  water.position.x=Math.sin(t*0.7)*0.15;
+  for(const cl of clouds) cl.position.x=cl.userData.x0+Math.sin(t*0.12+cl.userData.x0)*1.2;
+  // animasi karakter deterministik dari t
+  for(const m of mixers){ m.mixer.setTime((t+m.off)%m.dur); }
+  let cap=CAPTIONS[0][1];
+  for(const [ct,txt] of CAPTIONS) if(t>=ct) cap=txt;
+  if(captionEl.textContent!==cap) captionEl.textContent=cap;
+  renderer.render(scene,camera);
+}
+const tl=gsap.timeline({paused:true,onUpdate:render});
+tl.to(S,{t:DUR,duration:DUR,ease:'none'},0);
+tl.fromTo('#caption',{opacity:0,y:40},{opacity:1,y:0,duration:0.8,ease:'power3.out'},0.3);
+window.__timelines['main']=tl;
+window.__seek=(t)=>{tl.seek(t);render();};
+tl.seek(0); render();
+window.__ready=true;
+</script></body></html>

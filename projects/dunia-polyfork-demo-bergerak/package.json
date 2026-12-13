@@ -1,0 +1,14 @@
+{
+ "dependencies": {
+  "gsap": "3.15.0",
+  "three": "0.180.0"
+ },
+ "description": "Demo bergerak dunia Polyfork 18 detik 9:16: kamera keliling kampung-sungai-jembatan-site, mandor jalan, excavator/mixer digerakkan kode. Aset Polyfork CC BY 4.0 diunduh saat render, tidak disimpan di repo.",
+ "name": "dunia-polyfork-demo-bergerak",
+ "private": true,
+ "scripts": {
+  "fetch-assets": "node scripts/fetch-assets.mjs",
+  "render": "node scripts/fetch-assets.mjs && npx --yes hyperframes@0.10.10 render --output out/video.mp4 --fps 30 --workers 4 --no-browser-gpu"
+ },
+ "version": "1.0.0"
+}
