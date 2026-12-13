@@ -3,7 +3,7 @@
 // papan patah, anak tercebur -> sinyal, excavator + pekerja bangun lengkung
 // -> diagram beban menyebar ke tumpuan -> anak menyeberang kokoh.
 import * as THREE from 'three';
-import {SHOTS, clamp, easeIn, easeOut, mix, poseWeight, shotAt, smoother, span, track} from './timeline';
+import {SHOTS, clamp, easeIn, easeOut, mix, poseWeight, shotAt, smoother, span, storyTime, track} from './timeline';
 import {PLANK_Y, deckY, type PoseName, type World} from './world';
 
 interface PoseSpan {
@@ -31,10 +31,11 @@ const pickPose = (t: number, spans: PoseSpan[]): {name: PoseName | null; k: numb
 };
 const bounce = (t: number, k: number) => Math.abs(Math.sin(t * 5.2)) * 0.07 * Math.min(1, k);
 
-export function applyChoreo(t: number, w: World, camera: THREE.PerspectiveCamera) {
-  const shot = shotAt(t);
+export function applyChoreo(td: number, w: World, camera: THREE.PerspectiveCamera) {
+  const shot = shotAt(td);
   const S = SHOTS[shot];
-  const u = smoother(span(t, S.t0, S.t1));
+  const u = smoother(span(td, S.t0, S.t1));
+  const t = storyTime(td); // koreografi asli, durasi beat v2
   camera.fov = S.fov;
   camera.position.set(mix(S.cam0[0], S.cam1[0], u), mix(S.cam0[1], S.cam1[1], u), mix(S.cam0[2], S.cam1[2], u));
   camera.lookAt(mix(S.look0[0], S.look1[0], u), mix(S.look0[1], S.look1[1], u), mix(S.look0[2], S.look1[2], u));
