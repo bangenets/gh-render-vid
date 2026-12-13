@@ -1,0 +1,5 @@
+# GLB Polyfork mentah TIDAK boleh masuk repo (lisensi: kredit CC BY 4.0,
+# tanpa redistribusi file mentah). Diunduh dari CDN resmi saat render.
+public/assets/
+node_modules
+out/
